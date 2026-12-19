@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -12,6 +13,8 @@ class AuthPage extends StatefulWidget {
 
 class _AuthPageState extends State<AuthPage> {
   final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _bioController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
@@ -20,6 +23,8 @@ class _AuthPageState extends State<AuthPage> {
 
   @override
   void dispose() {
+    _nameController.dispose();
+    _bioController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -30,11 +35,18 @@ class _AuthPageState extends State<AuthPage> {
 
     final email = _emailController.text.trim();
     final password = _passwordController.text;
+
     final success = _isRegisterMode
-        ? await auth.registerWithEmail(email, password)
+        ? await auth.registerWithEmail(
+      email,
+      password,
+      displayName: _nameController.text.trim(),
+      bio: _bioController.text.trim(),
+    )
         : await auth.signInWithEmail(email, password);
 
     if (!mounted) return;
+
     if (success) {
       Navigator.of(context).pop();
     } else {
@@ -44,7 +56,9 @@ class _AuthPageState extends State<AuthPage> {
 
   Future<void> _signInWithGoogle(AuthViewModel auth) async {
     final success = await auth.signInWithGoogle();
+
     if (!mounted) return;
+
     if (success) {
       Navigator.of(context).pop();
     } else {
@@ -54,13 +68,17 @@ class _AuthPageState extends State<AuthPage> {
 
   Future<void> _resetPassword(AuthViewModel auth) async {
     final email = _emailController.text.trim();
-    if (email.isEmpty || !RegExp(r'^[^@]+@[^@]+\.[^@]+$').hasMatch(email)) {
+
+    if (email.isEmpty ||
+        !RegExp(r'^[^@]+@[^@]+\.[^@]+$').hasMatch(email)) {
       _showError('Enter your email address first.');
       return;
     }
 
     final success = await auth.resetPassword(email);
+
     if (!mounted) return;
+
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -73,8 +91,9 @@ class _AuthPageState extends State<AuthPage> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
@@ -107,17 +126,20 @@ class _AuthPageState extends State<AuthPage> {
                           ? 'Create your Donezo account'
                           : 'Welcome back to Donezo',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
                           ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       _isRegisterMode
-                          ? 'Create an account to share your tasks.'
-                          : 'Sign in to share your tasks across your account.',
+                          ? 'Tell us a little about yourself.'
+                          : 'Sign in to continue with Donezo.',
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 28),
+
                     OutlinedButton.icon(
                       onPressed: auth.isLoading
                           ? null
@@ -128,6 +150,7 @@ class _AuthPageState extends State<AuthPage> {
                         minimumSize: const Size.fromHeight(50),
                       ),
                     ),
+
                     const SizedBox(height: 22),
                     const Row(
                       children: [
@@ -140,6 +163,41 @@ class _AuthPageState extends State<AuthPage> {
                       ],
                     ),
                     const SizedBox(height: 22),
+
+                    if (_isRegisterMode) ...[
+                      TextFormField(
+                        controller: _nameController,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Your name',
+                          prefixIcon: Icon(Icons.person_outline),
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) {
+                          if (_isRegisterMode &&
+                              (value == null || value.trim().isEmpty)) {
+                            return 'Please enter your name.';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _bioController,
+                        maxLines: 2,
+                        maxLength: 120,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          labelText: 'Bio (optional)',
+                          hintText: 'A little about yourself...',
+                          prefixIcon: Icon(Icons.notes),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
@@ -153,13 +211,15 @@ class _AuthPageState extends State<AuthPage> {
                       validator: (value) {
                         final email = value?.trim() ?? '';
                         if (email.isEmpty) return 'Enter your email.';
-                        if (!RegExp(r'^[^@]+@[^@]+\.[^@]+$').hasMatch(email)) {
+                        if (!RegExp(r'^[^@]+@[^@]+\.[^@]+$')
+                            .hasMatch(email)) {
                           return 'Enter a valid email address.';
                         }
                         return null;
                       },
                     ),
                     const SizedBox(height: 16),
+
                     TextFormField(
                       controller: _passwordController,
                       obscureText: _obscurePassword,
@@ -173,7 +233,7 @@ class _AuthPageState extends State<AuthPage> {
                         border: const OutlineInputBorder(),
                         suffixIcon: IconButton(
                           onPressed: () => setState(
-                            () => _obscurePassword = !_obscurePassword,
+                                () => _obscurePassword = !_obscurePassword,
                           ),
                           icon: Icon(
                             _obscurePassword
@@ -194,6 +254,7 @@ class _AuthPageState extends State<AuthPage> {
                         if (!auth.isLoading) _submitEmail(auth);
                       },
                     ),
+
                     if (!_isRegisterMode)
                       Align(
                         alignment: Alignment.centerRight,
@@ -206,6 +267,7 @@ class _AuthPageState extends State<AuthPage> {
                       )
                     else
                       const SizedBox(height: 12),
+
                     const SizedBox(height: 8),
                     SizedBox(
                       height: 50,
@@ -215,24 +277,29 @@ class _AuthPageState extends State<AuthPage> {
                             : () => _submitEmail(auth),
                         child: auth.isLoading
                             ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                          ),
+                        )
                             : Text(
-                                _isRegisterMode ? 'Create account' : 'Sign in',
-                              ),
+                          _isRegisterMode
+                              ? 'Create account'
+                              : 'Sign in',
+                        ),
                       ),
                     ),
+
                     const SizedBox(height: 12),
                     TextButton(
                       onPressed: auth.isLoading
                           ? null
-                          : () => setState(
-                              () => _isRegisterMode = !_isRegisterMode,
-                            ),
+                          : () {
+                        setState(() {
+                          _isRegisterMode = !_isRegisterMode;
+                        });
+                      },
                       child: Text(
                         _isRegisterMode
                             ? 'Already have an account? Sign in'

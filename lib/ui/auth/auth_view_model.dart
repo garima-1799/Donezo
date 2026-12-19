@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -30,15 +31,43 @@ class AuthViewModel extends ChangeNotifier {
   String? errorMessage;
 
   Future<bool> signInWithEmail(String email, String password) {
-    return _execute(() => _repository.signInWithEmail(email, password));
+    return _execute(() async {
+      await _repository.signInWithEmail(email, password);
+      await _syncProfile();
+    });
   }
 
-  Future<bool> registerWithEmail(String email, String password) {
-    return _execute(() => _repository.registerWithEmail(email, password));
+  Future<bool> registerWithEmail(
+      String email,
+      String password, {
+        required String displayName,
+        String bio = '',
+      }) {
+    return _execute(() async {
+      await _repository.registerWithEmail(email, password);
+      await _syncProfile(displayName: displayName, bio: bio);
+    });
   }
 
   Future<bool> signInWithGoogle() {
-    return _execute(_repository.signInWithGoogle);
+    return _execute(() async {
+      await _repository.signInWithGoogle();
+      await _syncProfile();
+    });
+  }
+
+  Future<void> _syncProfile({
+    String? displayName,
+    String? bio,
+  }) async {
+    final user = _repository.currentUser;
+    if (user == null) return;
+
+    await _userProfileRepository.createOrUpdateProfile(
+      user: user,
+      displayName: displayName,
+      bio: bio,
+    );
   }
 
   Future<bool> resetPassword(String email) {
@@ -49,27 +78,13 @@ class AuthViewModel extends ChangeNotifier {
     return _execute(_repository.signOut);
   }
 
-  Future<bool> _execute(Future<dynamic> Function() action) async {
+  Future<bool> _execute(Future<void> Function() action) async {
     isLoading = true;
     errorMessage = null;
     notifyListeners();
 
     try {
       await action();
-
-      final user = _repository.currentUser;
-
-      if (user != null) {
-        final displayName = user.displayName?.trim().isNotEmpty == true
-            ? user.displayName!.trim()
-            : user.email?.split('@').first ?? 'Donezo User';
-
-        await _userProfileRepository.createOrUpdateProfile(
-          user: user,
-          displayName: displayName,
-        );
-      }
-
       return true;
     } on FirebaseAuthException catch (e) {
       errorMessage = _friendlyAuthError(e);

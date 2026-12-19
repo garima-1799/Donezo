@@ -1,10 +1,13 @@
-
 import 'package:Donezo/core/notification/notification_service.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../auth/auth_page.dart';
 import '../auth/auth_view_model.dart';
+import '../../data/repositories/friend_repository.dart';
+import '../../data/repositories/user_profile_repository.dart';
 
 import '../../core/theme.dart';
 import '../home/home_view_model.dart';
@@ -13,24 +16,99 @@ import 'profile_view_model.dart';
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
 
-  Future<void> _editProfile(
-      BuildContext context,
-      ProfileViewModel vm,
-      ) async {
+  Future<void> _showAddFriendDialog(
+    BuildContext context,
+    FriendRepository repository,
+    User user,
+    String currentName,
+  ) async {
+    final controller = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    var submitting = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Add a friend'),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              controller: controller,
+              textCapitalization: TextCapitalization.characters,
+              maxLength: 8,
+              decoration: const InputDecoration(
+                labelText: 'Friend invite code',
+                hintText: 'e.g. SUGJYHSP',
+              ),
+              validator: (value) => value == null || value.trim().length != 8
+                  ? 'Enter the 8-character invite code.'
+                  : null,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      if (!formKey.currentState!.validate()) return;
+                      setDialogState(() => submitting = true);
+                      try {
+                        await repository.sendFriendRequest(
+                          currentUser: user,
+                          senderName: currentName,
+                          inviteCode: controller.text,
+                        );
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
+                        }
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Friend request sent.'),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() => submitting = false);
+                        ScaffoldMessenger.of(
+                          context,
+                        ).showSnackBar(SnackBar(content: Text(e.toString())));
+                      }
+                    },
+              child: submitting
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Send request'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+  }
+
+  Future<void> _editProfile(BuildContext context, ProfileViewModel vm) async {
     await showDialog<bool>(
       context: context,
       builder: (_) => EditProfileDialog(
         profileViewModel: vm,
+        user: context.read<AuthViewModel>().currentUser,
+        userProfileRepository: context.read<UserProfileRepository>(),
       ),
     );
   }
 
   void _comingSoon(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Coming soon!'),
-      ),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Coming soon!')));
   }
 
   @override
@@ -39,11 +117,11 @@ class ProfilePage extends StatelessWidget {
     final home = context.watch<HomeViewModel>();
     final auth = context.watch<AuthViewModel>();
     final user = auth.currentUser;
+    final friendRepository = context.read<FriendRepository>();
+    final userProfileRepository = context.read<UserProfileRepository>();
 
     if (profile.isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     return Scaffold(
@@ -60,16 +138,25 @@ class ProfilePage extends StatelessWidget {
                     CircleAvatar(
                       radius: 65,
                       backgroundColor: kBannerBg,
-                      child: Text(
-                        profile.name.isEmpty
-                            ? 'U'
-                            : profile.name[0].toUpperCase(),
-                        style: const TextStyle(
-                          fontSize: 46,
-                          color: kGreen,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      backgroundImage: profile.photoBytes != null
+                          ? MemoryImage(profile.photoBytes!)
+                          : (user?.photoURL != null
+                                    ? NetworkImage(user!.photoURL!)
+                                    : null)
+                                as ImageProvider?,
+                      child:
+                          profile.photoBytes == null && user?.photoURL == null
+                          ? Text(
+                              profile.name.isEmpty
+                                  ? 'U'
+                                  : profile.name[0].toUpperCase(),
+                              style: const TextStyle(
+                                fontSize: 46,
+                                color: kGreen,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            )
+                          : null,
                     ),
                     Positioned(
                       bottom: 0,
@@ -77,8 +164,9 @@ class ProfilePage extends StatelessWidget {
                       child: CircleAvatar(
                         backgroundColor: kGreen,
                         child: IconButton(
-                          onPressed: () =>
-                              _editProfile(context, profile),
+                          onPressed: () async {
+                            await profile.pickProfilePhoto();
+                          },
                           icon: const Icon(
                             Icons.edit,
                             color: Colors.white,
@@ -102,10 +190,13 @@ class ProfilePage extends StatelessWidget {
                 Text(
                   profile.tagline,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    color: kTextMuted,
-                  ),
+                  style: const TextStyle(fontSize: 15, color: kTextMuted),
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () => _editProfile(context, profile),
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: const Text('Edit profile'),
                 ),
               ],
             ),
@@ -227,10 +318,9 @@ class ProfilePage extends StatelessWidget {
                                     return;
                                   }
 
-                                  final authViewModel =
-                                      context.read<AuthViewModel>();
-                                  final success =
-                                      await authViewModel.signOut();
+                                  final authViewModel = context
+                                      .read<AuthViewModel>();
+                                  final success = await authViewModel.signOut();
 
                                   if (!context.mounted) return;
 
@@ -238,8 +328,7 @@ class ProfilePage extends StatelessWidget {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
                                         content: Text(
-                                          authViewModel.errorMessage ??
-                                              'Could not sign out. Please try again.',
+                                          authViewModel.errorMessage ?? 'Could not sign out. Please try again.',
                                         ),
                                       ),
                                     );
@@ -248,7 +337,7 @@ class ProfilePage extends StatelessWidget {
                         ),
                       ),
                     ],
-                  )
+                  ),
           ),
 
           const SizedBox(height: 26),
@@ -269,9 +358,9 @@ class ProfilePage extends StatelessWidget {
                   value: '${home.totalCompletedTasks}',
                   label: 'COMPLETED',
                 ),
-                const _StatItem(
+                _StatItem(
                   icon: Icons.people_outline,
-                  value: '0',
+                  value: user == null ? '0' : '…',
                   label: 'FRIENDS',
                 ),
               ],
@@ -280,69 +369,287 @@ class ProfilePage extends StatelessWidget {
 
           const SizedBox(height: 32),
 
+          // MY FRIEND CODE
+          if (user != null) ...[
+            const _SectionTitle('Your friend code'),
+            const SizedBox(height: 14),
+            FutureBuilder<Map<String, dynamic>?>(
+              future: userProfileRepository.getMyProfile(user.uid),
+              builder: (context, snapshot) {
+                final code = snapshot.data?['inviteCode'] as String?;
+                return Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: _cardDecoration(),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.qr_code_2, color: kGreen, size: 30),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Share this code with a friend',
+                              style: TextStyle(color: kTextMuted),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              snapshot.connectionState ==
+                                      ConnectionState.waiting
+                                  ? 'Loading code…'
+                                  : (code ?? 'Code unavailable'),
+                              style: const TextStyle(
+                                fontSize: 21,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 2,
+                                color: kGreen,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Copy code',
+                        onPressed: code == null
+                            ? null
+                            : () async {
+                                await Clipboard.setData(
+                                  ClipboardData(text: code),
+                                );
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Friend code copied.'),
+                                    ),
+                                  );
+                                }
+                              },
+                        icon: const Icon(Icons.copy),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 54,
+              child: ElevatedButton.icon(
+                onPressed: () => _showAddFriendDialog(
+                  context,
+                  friendRepository,
+                  user,
+                  profile.name,
+                ),
+                icon: const Icon(Icons.person_add_alt_1),
+                label: const Text('Enter friend invite code'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: kBannerBg,
+                  foregroundColor: kGreen,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 28),
+
+            const _SectionTitle('Friend requests'),
+            const SizedBox(height: 12),
+            StreamBuilder(
+              stream: friendRepository.watchIncomingRequests(user.uid),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return _InfoCard(message: 'Could not load friend requests.');
+                }
+                if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                  return const _InfoCard(
+                    message: 'No pending friend requests.',
+                  );
+                }
+                return Column(
+                  children: snapshot.data!.docs.map((requestDoc) {
+                    final request = requestDoc.data();
+                    final senderName = request['fromName'] ?? 'Donezo user';
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: _cardDecoration(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '$senderName wants to pair with you',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: kTextDark,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: () async {
+                                    try {
+                                      await friendRepository
+                                          .acceptFriendRequest(
+                                            requestId: requestDoc.id,
+                                            currentUser: user,
+                                            currentUserName: profile.name,
+                                          );
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'You are now paired with $senderName.',
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(content: Text(e.toString())),
+                                        );
+                                      }
+                                    }
+                                  },
+                                  child: const Text('Accept'),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () async {
+                                    try {
+                                      await friendRepository
+                                          .declineFriendRequest(
+                                            requestId: requestDoc.id,
+                                            currentUid: user.uid,
+                                          );
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(content: Text(e.toString())),
+                                        );
+                                      }
+                                    }
+                                  },
+                                  child: const Text('Decline'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+            const SizedBox(height: 28),
+          ],
+
           // PAIRED FRIENDS
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const _SectionTitle('Paired friends'),
-              _Pill(
-                label: '0 active',
-                background: kBannerBg,
-                foreground: kGreen,
-              ),
+              if (user != null)
+                StreamBuilder(
+                  stream: friendRepository.watchFriends(user.uid),
+                  builder: (context, snapshot) {
+                    final count = snapshot.data?.docs.length ?? 0;
+                    return _Pill(
+                      label: '$count paired',
+                      background: kBannerBg,
+                      foreground: kGreen,
+                    );
+                  },
+                )
+              else
+                const _Pill(
+                  label: 'Sign in required',
+                  background: kBannerBg,
+                  foreground: kGreen,
+                ),
             ],
           ),
-
           const SizedBox(height: 14),
-
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: _cardDecoration(),
-            child: const Column(
-              children: [
-                Icon(
-                  Icons.people_outline,
-                  size: 38,
-                  color: kTextMuted,
-                ),
-                SizedBox(height: 10),
-                Text(
-                  'No paired friends yet',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: kTextDark,
-                  ),
-                ),
-                SizedBox(height: 5),
-                Text(
-                  'Your paired friends will appear here.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: kTextMuted,
-                  ),
-                ),
-              ],
+          if (user == null)
+            const _InfoCard(message: 'Sign in to connect with friends.')
+          else
+            StreamBuilder(
+              stream: friendRepository.watchFriends(user.uid),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const _InfoCard(
+                    message: 'Could not load paired friends.',
+                  );
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final docs = snapshot.data!.docs;
+                if (docs.isEmpty) {
+                  return const _InfoCard(
+                    message: 'No paired friends yet. Share your code or enter a friend’s code to connect.',
+                  );
+                }
+                return Column(
+                  children: docs.map((friendship) {
+                    final data = friendship.data();
+                    final members = Map<String, dynamic>.from(
+                      data['members'] as Map? ?? {},
+                    );
+                    final otherUid = (data['memberUids'] as List)
+                        .cast<String>()
+                        .firstWhere((id) => id != user.uid);
+                    final friend = Map<String, dynamic>.from(
+                      members[otherUid] as Map? ?? {},
+                    );
+                    final friendName = friend['displayName'] ?? 'Donezo friend';
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: _cardDecoration(),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: kBannerBg,
+                            child: Text(
+                              friendName.toString().isEmpty
+                                  ? '?'
+                                  : friendName.toString()[0].toUpperCase(),
+                              style: const TextStyle(color: kGreen),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              friendName.toString(),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: kTextDark,
+                              ),
+                            ),
+                          ),
+                          const Icon(Icons.check_circle, color: kGreen),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
             ),
-          ),
-
-          const SizedBox(height: 14),
-
-          SizedBox(
-            height: 58,
-            child: ElevatedButton.icon(
-              onPressed: () => _comingSoon(context),
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('Enter invite code'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: kBannerBg,
-                foregroundColor: kGreen,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-            ),
-          ),
 
           const SizedBox(height: 32),
 
@@ -362,10 +669,30 @@ class ProfilePage extends StatelessWidget {
                   title: const Text('Notifications'),
                   value: profile.notificationsEnabled,
                   activeTrackColor: kGreen,
-
                   onChanged: (enabled) async {
                     if (enabled) {
+                      final granted =
                       await NotificationService.instance.requestPermissions();
+
+                      if (!context.mounted) return;
+
+                      if (!granted) {
+                        await profile.setNotifications(false);
+
+                        await NotificationService.instance.syncTaskReminders(
+                          tasks: home.allTasks,
+                          enabled: false,
+                        );
+
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Notification permission is required to enable reminders.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
                     }
 
                     await profile.setNotifications(enabled);
@@ -377,11 +704,7 @@ class ProfilePage extends StatelessWidget {
                   },
                 ),
 
-                const Divider(
-                  height: 1,
-                  indent: 20,
-                  endIndent: 20,
-                ),
+                const Divider(height: 1, indent: 20, endIndent: 20),
 
                 ListTile(
                   leading: const Icon(
@@ -400,12 +723,8 @@ class ProfilePage extends StatelessWidget {
                   onTap: () => _comingSoon(context),
                 ),
 
-                const Divider(
-                  height: 1,
-                  indent: 20,
-                  endIndent: 20,
-                ),
-               /* ElevatedButton(
+                const Divider(height: 1, indent: 20, endIndent: 20),
+                /* ElevatedButton(
                   onPressed: () async {
                     await NotificationService.instance.requestPermissions();
 
@@ -417,6 +736,26 @@ class ProfilePage extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: _cardDecoration(),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: kTextMuted),
       ),
     );
   }
@@ -505,20 +844,14 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 13,
-        vertical: 7,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(30),
       ),
       child: Text(
         label,
-        style: TextStyle(
-          color: foreground,
-          fontWeight: FontWeight.w600,
-        ),
+        style: TextStyle(color: foreground, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -528,28 +861,28 @@ class EditProfileDialog extends StatefulWidget {
   const EditProfileDialog({
     super.key,
     required this.profileViewModel,
+    required this.user,
+    required this.userProfileRepository,
   });
 
   final ProfileViewModel profileViewModel;
+  final User? user;
+  final UserProfileRepository userProfileRepository;
 
   @override
-  State<EditProfileDialog> createState() =>
-      _EditProfileDialogState();
+  State<EditProfileDialog> createState() => _EditProfileDialogState();
 }
 
-class _EditProfileDialogState
-    extends State<EditProfileDialog> {
-
+class _EditProfileDialogState extends State<EditProfileDialog> {
   late TextEditingController nameController;
   late TextEditingController taglineController;
+  bool isSaving = false;
 
   @override
   void initState() {
     super.initState();
 
-    nameController = TextEditingController(
-      text: widget.profileViewModel.name,
-    );
+    nameController = TextEditingController(text: widget.profileViewModel.name);
 
     taglineController = TextEditingController(
       text: widget.profileViewModel.tagline,
@@ -564,14 +897,37 @@ class _EditProfileDialogState
   }
 
   Future<void> saveProfile() async {
-    await widget.profileViewModel.updateProfile(
-      name: nameController.text,
-      tagline: taglineController.text,
-    );
+    final name = nameController.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Name cannot be empty.')));
+      return;
+    }
 
-    if (!mounted) return;
+    setState(() => isSaving = true);
+    try {
+      await widget.profileViewModel.updateProfile(
+        name: name,
+        tagline: taglineController.text,
+      );
 
-    Navigator.of(context).pop(true);
+      if (widget.user != null) {
+        await widget.userProfileRepository.updateProfile(
+          user: widget.user!,
+          displayName: name,
+          bio: taglineController.text,
+        );
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => isSaving = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not update profile: $e')));
+    }
   }
 
   @override
@@ -584,17 +940,13 @@ class _EditProfileDialogState
         children: [
           TextField(
             controller: nameController,
-            decoration: const InputDecoration(
-              labelText: 'Name',
-            ),
+            decoration: const InputDecoration(labelText: 'Name'),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: taglineController,
             maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Tagline',
-            ),
+            decoration: const InputDecoration(labelText: 'Tagline'),
           ),
         ],
       ),
@@ -604,8 +956,14 @@ class _EditProfileDialogState
           child: const Text('Cancel'),
         ),
         ElevatedButton(
-          onPressed: saveProfile,
-          child: const Text('Save'),
+          onPressed: isSaving ? null : saveProfile,
+          child: isSaving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Save'),
         ),
       ],
     );

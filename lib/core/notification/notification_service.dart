@@ -34,23 +34,35 @@ class NotificationService {
     );
   }
 
-  Future<void> requestPermissions() async {
-    final android = _notifications
-        .resolvePlatformSpecificImplementation<
+  Future<bool> requestPermissions() async {
+    final android = _notifications.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
 
-    await android?.requestNotificationsPermission();
-    await android?.requestExactAlarmsPermission();
+    if (android != null) {
+      final granted = await android.requestNotificationsPermission();
 
-    final ios = _notifications
-        .resolvePlatformSpecificImplementation<
+      if (granted != true) {
+        return false;
+      }
+
+      await android.requestExactAlarmsPermission();
+      return true;
+    }
+
+    final ios = _notifications.resolvePlatformSpecificImplementation<
         IOSFlutterLocalNotificationsPlugin>();
 
-    await ios?.requestPermissions(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    if (ios != null) {
+      final granted = await ios.requestPermissions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+
+      return granted ?? false;
+    }
+
+    return false;
   }
 
   Future<void> scheduleTaskReminder({
