@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +9,13 @@ import 'ui/home/home_view_model.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/profile/profile_view_model.dart';
 import 'data/repositories/notification_repository.dart';
+import 'data/repositories/auth_repository.dart';
+import 'ui/auth/auth_view_model.dart';
+import 'data/repositories/auth_repository.dart';
+import 'ui/auth/auth_view_model.dart';
+import 'data/repositories/auth_repository.dart';
+import 'data/repositories/user_profile_repository.dart';
+import 'ui/auth/auth_view_model.dart';
 
 class TodoApp extends StatelessWidget {
   const TodoApp({super.key});
@@ -19,11 +25,20 @@ class TodoApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         Provider<TaskRepository>(
-          create: (_) =>
-              SqfliteTaskRepository(AppDatabase.instance),
+          create: (_) => SqfliteTaskRepository(AppDatabase.instance),
           dispose: (_, repo) => repo.dispose(),
         ),
 
+        Provider<AuthRepository>(create: (_) => AuthRepository()),
+
+        Provider<UserProfileRepository>(create: (_) => UserProfileRepository()),
+
+        ChangeNotifierProvider<AuthViewModel>(
+          create: (context) => AuthViewModel(
+            context.read<AuthRepository>(),
+            context.read<UserProfileRepository>(),
+          ),
+        ),
         ChangeNotifierProvider<ProfileViewModel>(
           create: (_) => ProfileViewModel(),
         ),
@@ -33,8 +48,7 @@ class TodoApp extends StatelessWidget {
         ),
 
         ChangeNotifierProvider<HomeViewModel>(
-          create: (context) =>
-              HomeViewModel(context.read<TaskRepository>()),
+          create: (context) => HomeViewModel(context.read<TaskRepository>()),
         ),
       ],
       child: MaterialApp(

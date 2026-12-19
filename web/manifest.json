@@ -1,6 +1,6 @@
 {
-    "name": "my_flutter_app",
-    "short_name": "my_flutter_app",
+    "name": "donezo",
+    "short_name": "donezo",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFFFFF",

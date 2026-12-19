@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "668387709042",
+    "project_id": "donezo-17cf3",
+    "storage_bucket": "donezo-17cf3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:668387709042:android:780d468b79b58029a872eb",
+        "android_client_info": {
+          "package_name": "com.donezo"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "668387709042-08cbpvgqtneaih9hq41k5en1frqotovr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.donezo",
+            "certificate_hash": "cdbe20d4ce28a8229629cb87bacd6cb53c4c0513"
+          }
+        },
+        {
+          "client_id": "668387709042-6qmch2g1q2ud7aemmuq57rcdeg48rr2b.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCdxx2hV0dd7AzuvD5_8ODaYj1rNLbHcAs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "668387709042-6qmch2g1q2ud7aemmuq57rcdeg48rr2b.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "668387709042-128sntn09jf0m55dbcmspqrnsk7smh7f.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.donezo"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -95,7 +95,7 @@ class NotificationService {
     await _notifications.cancel(id: id);
   }
 
-  Future<void> showTestNotification() async {
+ /* Future<void> showTestNotification() async {
     await _notifications.show(
       id: 999,
       title: 'Reminder test',
@@ -111,7 +111,7 @@ class NotificationService {
         iOS: DarwinNotificationDetails(),
       ),
     );
-  }
+  }*/
 
   static int notificationIdForTask(String taskId) {
     var hash = 0;

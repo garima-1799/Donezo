@@ -8,7 +8,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
 
   static const String _databaseName = 'todo_database.db';
-  static const int _databaseVersion = 2;
+  static const int _databaseVersion = 3;
 
   Database? _database;
 
@@ -29,6 +29,12 @@ class AppDatabase {
         if (oldVersion < 2) {
           await _createNotificationHistoryTable(db);
         }
+
+        if (oldVersion < 3) {
+          await db.execute(
+            'ALTER TABLE tasks ADD COLUMN user_id TEXT',
+          );
+        }
       },
     );
 
@@ -45,7 +51,8 @@ class AppDatabase {
         minute INTEGER NOT NULL,
         date TEXT NOT NULL,
         category TEXT,
-        done INTEGER NOT NULL DEFAULT 0
+        done INTEGER NOT NULL DEFAULT 0,
+        user_id TEXT
       )
     ''');
   }

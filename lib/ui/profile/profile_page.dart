@@ -3,6 +3,9 @@ import 'package:Donezo/core/notification/notification_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../auth/auth_page.dart';
+import '../auth/auth_view_model.dart';
+
 import '../../core/theme.dart';
 import '../home/home_view_model.dart';
 import 'profile_view_model.dart';
@@ -34,6 +37,8 @@ class ProfilePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileViewModel>();
     final home = context.watch<HomeViewModel>();
+    final auth = context.watch<AuthViewModel>();
+    final user = auth.currentUser;
 
     if (profile.isLoading) {
       return const Center(
@@ -104,6 +109,146 @@ class ProfilePage extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+
+          const SizedBox(height: 26),
+
+          // ACCOUNT
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: _cardDecoration(),
+            child: user == null
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Your Donezo account',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: kTextDark,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Sign in to share tasks and access your account.',
+                        style: TextStyle(color: kTextMuted),
+                      ),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const AuthPage(),
+                              ),
+                            );
+                          },
+                          child: const Text('Sign in / Create account'),
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const CircleAvatar(
+                            backgroundColor: kBannerBg,
+                            child: Icon(Icons.verified_user, color: kGreen),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Signed in',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: kTextDark,
+                                  ),
+                                ),
+                                Text(
+                                  user.email ?? user.displayName ?? 'Account',
+                                  style: const TextStyle(
+                                    color: kTextMuted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.logout, color: Colors.red),
+                          label: const Text(
+                            'Sign out',
+                            style: TextStyle(color: Colors.red),
+                          ),
+                          onPressed: auth.isLoading
+                              ? null
+                              : () async {
+                                  final confirmed = await showDialog<bool>(
+                                    context: context,
+                                    builder: (dialogContext) => AlertDialog(
+                                      title: const Text('Sign out?'),
+                                      content: const Text(
+                                        'Are you sure you want to sign out? '
+                                        'You can continue using Donezo as a guest.',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(
+                                            dialogContext,
+                                            false,
+                                          ),
+                                          child: const Text('Cancel'),
+                                        ),
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(
+                                            dialogContext,
+                                            true,
+                                          ),
+                                          child: const Text('Sign out'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+
+                                  if (confirmed != true || !context.mounted) {
+                                    return;
+                                  }
+
+                                  final authViewModel =
+                                      context.read<AuthViewModel>();
+                                  final success =
+                                      await authViewModel.signOut();
+
+                                  if (!context.mounted) return;
+
+                                  if (!success) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          authViewModel.errorMessage ??
+                                              'Could not sign out. Please try again.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                        ),
+                      ),
+                    ],
+                  )
           ),
 
           const SizedBox(height: 26),
@@ -260,25 +405,14 @@ class ProfilePage extends StatelessWidget {
                   indent: 20,
                   endIndent: 20,
                 ),
-                ElevatedButton(
+               /* ElevatedButton(
                   onPressed: () async {
                     await NotificationService.instance.requestPermissions();
 
-                    await NotificationService.instance.showTestNotification();
+                    // await NotificationService.instance.showTestNotification();
                   },
                   child: const Text('Test Notification'),
-                ),
-                ListTile(
-                  leading: const Icon(
-                    Icons.logout,
-                    color: Colors.red,
-                  ),
-                  title: const Text(
-                    'Sign out',
-                    style: TextStyle(color: Colors.red),
-                  ),
-                  onTap: () => _comingSoon(context),
-                ),
+                ),*/
               ],
             ),
           ),
